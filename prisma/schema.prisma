@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum PostType {
+  LINK
+  IMAGE
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum TransactionType {
+  SIGNUP_BONUS
+  LOVE_EARNING
+  REFERRAL_BONUS
+  STRIPE_RECHARGE
+  MANUAL_RECHARGE
+  WITHDRAWAL
+}
+
+enum TxStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  name          String
+  image         String?
+  role          UserRole @default(USER)
+  referralCode  String   @unique
+  referredById  String?
+  referredBy    User?    @relation("Referrals", fields: [referredById], references: [id])
+  referrals     User[]   @relation("Referrals")
+  walletBalance Decimal  @default(0) @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  posts              Post[]
+  loves              Love[]
+  transactions       Transaction[]
+  withdrawalRequests WithdrawalRequest[] @relation("UserWithdrawals")
+  rechargeRequests   RechargeRequest[]   @relation("UserRecharges")
+  reviewedWithdrawals WithdrawalRequest[] @relation("AdminReviewedWithdrawals")
+  reviewedRecharges   RechargeRequest[]   @relation("AdminReviewedRecharges")
+  sessions           Session[]
+  accounts           Account[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Post {
+  id          String     @id @default(cuid())
+  authorId    String
+  author      User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  type        PostType
+  title       String
+  description String?
+  url         String?
+  imageUrl    String?
+  visibility  Visibility @default(PUBLIC)
+  loveCount   Int        @default(0)
+  loveEarningsMilestone Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  loves Love[]
+
+  @@index([authorId])
+  @@index([visibility, createdAt(sort: Desc)])
+}
+
+model Love {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@index([userId])
+}
+
+model Transaction {
+  id                   String          @id @default(cuid())
+  userId               String
+  user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type                 TransactionType
+  amount               Decimal         @db.Decimal(10, 2)
+  description          String?
+  status               TxStatus        @default(COMPLETED)
+  stripePaymentIntentId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model WithdrawalRequest {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation("UserWithdrawals", fields: [userId], references: [id], onDelete: Cascade)
+  amount         Decimal       @db.Decimal(10, 2)
+  status         RequestStatus @default(PENDING)
+  paymentDetails String
+  adminNote      String?
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewedBy     User?         @relation("AdminReviewedWithdrawals", fields: [reviewedById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([status])
+}
+
+model RechargeRequest {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation("UserRecharges", fields: [userId], references: [id], onDelete: Cascade)
+  amount        Decimal       @db.Decimal(10, 2)
+  status        RequestStatus @default(PENDING)
+  proofImageUrl String?
+  paymentMethod String
+  adminNote     String?
+  reviewedAt    DateTime?
+  reviewedById  String?
+  reviewedBy    User?         @relation("AdminReviewedRecharges", fields: [reviewedById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([status])
+}

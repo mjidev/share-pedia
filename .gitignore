@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.local
+public/uploads/*
+!public/uploads/.gitkeep
+generated
+*.tsbuildinfo
+next-env.d.ts
+.qoder
